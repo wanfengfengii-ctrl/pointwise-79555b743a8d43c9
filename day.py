@@ -37,14 +37,15 @@ class Workshop:
 
 
 @contextmanager
-def open_workshop(root, *, sample=False):
+def open_workshop(root, *, sample=False, confirmation_scope='selected'):
     from issue.service import IssueService
     from press.service import PressService
 
     root = Path(root)
     issue = IssueService(root / 'issue.sqlite', '', sample=sample)
     with running(make_server(issue.dispatch)) as issue_url:
-        press = PressService(root / 'press.sqlite', issue_url, sample=sample)
+        press = PressService(root / 'press.sqlite', issue_url, sample=sample,
+                             confirmation_scope=confirmation_scope)
         with running(make_server(press.dispatch)) as press_url:
             issue.press_url = press_url
             yield Workshop(issue, issue_url, press_url)
@@ -79,6 +80,53 @@ def print_step(work, paper, position, plate):
 def finish(work, paper):
     work.press('stage', action='unmount', paper=paper, mount_id=f'mount:{paper}')
     return work.press('release', paper=paper)
+
+
+PROCESS_LAYOUT = {'layout': 'process-lesson', 'placements': steps('ABCD'),
+                  'sequences': [steps('ABACD')]}
+PROCESS_OPERATIONS = [
+    {'id': 'U', 'step': step('A'), 'after': []},
+    {'id': 'V', 'step': step('A'), 'after': []},
+    {'id': 'B', 'step': step('B'), 'after': ['U']},
+    {'id': 'C', 'step': step('C'), 'after': ['V']},
+    {'id': 'D', 'step': step('D'), 'after': []},
+]
+
+
+def process_ticket(work, paper, plate):
+    return work.issue('ticket', paper=paper, step=step(plate))['ticket_id']
+
+
+def run_process_course(work, paper='course-piece'):
+    work.issue('layout', **PROCESS_LAYOUT)
+    frozen = work.issue('process.freeze', layout='process-lesson', edition='process-edition',
+                        operations=PROCESS_OPERATIONS)
+    assert work.issue('edition', edition='process-edition') == frozen
+    work.issue('issue', paper=paper, edition='process-edition')
+    work.press('stage', action='arrive', paper=paper, label=paper)
+    mount(work, paper)
+    pressed = []
+    for plate in 'AD':
+        pressed.append(work.press('press', paper=paper, ticket_id=process_ticket(work, paper, plate)))
+    progress = work.press('process.progress', paper=paper)
+    assert progress['confirmation_scope'] == 'selected'
+    assert progress['next_steps'] == steps('ABC')
+    signed = work.press('process.confirm', paper=paper, ticket_id=pressed[0]['ticket_id'],
+                        operation_id='V')
+    assert signed['confirmed'] == {'V': pressed[0]['ticket_id']}
+    for plate in 'CAB':
+        pressed.append(work.press('press', paper=paper, ticket_id=process_ticket(work, paper, plate)))
+    for receipt in pressed:
+        assert work.issue('receive', paper=paper, ticket_id=receipt['ticket_id']) == receipt
+    piece = finish(work, paper)
+    assert piece['sequence'] == steps('ADCAB')
+    origins = {operation: source['position'] for operation, source in piece['operation_sources'].items()}
+    assert origins == {'V': 1, 'D': 2, 'C': 3, 'U': 4, 'B': 5}
+    _emit('v7', {'paper': paper, 'confirmed': signed['confirmed']}, steps('ADCAB'), piece['sequence'],
+          {'V': 1, 'U': 4}, {'V': origins['V'], 'U': origins['U']},
+          ['proof/process.py', 'press/confirmations.py', 'handoff/release.py'],
+          '逐项手核：首笔 A 签归 V，C 紧随其底印；第二笔 A 归 U，B 收尾，逐工序固定原票和回执')
+    return piece
 
 
 def _emit(case_id, inputs, expected, actual, downstream_expected, downstream_actual, code_paths, oracle):
@@ -131,6 +179,8 @@ def run_day(root):
               '逐项手核：B、A 首位不同，A、D 次位不同。原稿次位 B 后仍可压 C')
         assert [source['receipt_id'] for source in original['sources']] == [item['receipt_id'] for item in (first_a, first_b, first_c)]
 
+        course = run_process_course(work)
+
     with open_workshop(root, sample=True) as work:
         recovered = work.press('pickup', piece_id=original['piece_id'])
         assert work.press('pickup', piece_id=changed['piece_id']) == changed
@@ -141,7 +191,13 @@ def run_day(root):
               original, recovered, steps('ABC'), recovered['sequence'],
               ['handoff/release.py', 'handoff/history.py'],
               '按重开前正式签件逐字段比对；实际印序按三笔原执手工核对为 A、B、C')
-    return {'revised': changed, 'original': recovered, 'returned': returned}
+        assert work.press('pickup', piece_id=course['piece_id']) == course
+        _emit('v9', {'piece_id': course['piece_id'], 'reopened': True},
+              course, work.press('pickup', piece_id=course['piece_id']), steps('ADCAB'),
+              work.press('pickup', piece_id=course['piece_id'])['sequence'],
+              ['press/confirmations.py', 'handoff/release.py', 'handoff/history.py'],
+              '同库重开后续领工序件，逐工序出处与签件时一致')
+    return {'revised': changed, 'original': recovered, 'returned': returned, 'course': course}
 
 
 if __name__ == '__main__':

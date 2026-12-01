@@ -149,12 +149,15 @@ def running(server):
             thread.join()
 
 
-def service_arguments(name, port, peer_port):
+def service_arguments(name, port, peer_port, *, confirmation_scope=False):
     parser = argparse.ArgumentParser(description=name)
     parser.add_argument('--db', required=True)
     parser.add_argument('--port', type=int, default=port)
     parser.add_argument('--peer-port', type=int, default=peer_port)
     parser.add_argument('--sample', action='store_true')
+    if confirmation_scope:
+        parser.add_argument('--confirmation-scope', choices=('selected', 'prefix'),
+                            default='selected')
     return parser.parse_args()
 
 

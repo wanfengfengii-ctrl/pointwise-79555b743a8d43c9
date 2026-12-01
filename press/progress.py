@@ -1,12 +1,14 @@
 from dataclasses import dataclass
 
 from press.sheets import ImpressionRecord, PhysicalSheet, list_impressions, read_sheet, read_sheet_edition
+from proof.freeze import FrozenEdition
 from proof.sequences import SequenceMatch, match_prefix
 
 
 @dataclass(frozen=True)
 class SheetProgress:
     sheet: PhysicalSheet
+    edition: FrozenEdition
     impressions: tuple[ImpressionRecord, ...]
     match: SequenceMatch
 
@@ -19,4 +21,4 @@ def read_progress(db, paper):
     sheet = read_sheet(db, paper)
     edition = read_sheet_edition(db, sheet.edition)
     impressions = list_impressions(db, paper)
-    return SheetProgress(sheet, impressions, match_sheet_to_edition(impressions, edition))
+    return SheetProgress(sheet, edition, impressions, match_sheet_to_edition(impressions, edition))

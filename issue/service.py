@@ -10,8 +10,8 @@ from runtime import (Problem, Unavailable, install_sample, install_schema, invok
 
 def initialize_issue(path, sample=False):
     with transaction(path, write=True) as db:
-        install_schema(db, (plates.SCHEMA, layouts.SCHEMA, freeze.SCHEMA, orders.SCHEMA,
-                            *lookup.SCHEMA, tickets.SCHEMA, evidence.SCHEMA))
+        install_schema(db, (plates.SCHEMA, layouts.SCHEMA, freeze.SCHEMA, freeze.PROCESS_SCHEMA,
+                            orders.SCHEMA, *lookup.SCHEMA, tickets.SCHEMA, evidence.SCHEMA))
         if sample:
             from day import day_layouts, SAMPLE_PAPER
 
@@ -38,7 +38,7 @@ class IssueService:
             return self._amend(route, data)
         if route == 'receive':
             return self._receive(data)
-        write = route in ('plate', 'layout', 'freeze', 'issue', 'ticket')
+        write = route in ('plate', 'layout', 'freeze', 'issue', 'ticket', 'process.freeze')
         with transaction(self.path, write=write) as db:
             return self._local(db, route, data)
 
@@ -87,6 +87,10 @@ class IssueService:
             return asdict(layouts.read_layout(db, text(data.get('layout'), 'layout')))
         if route == 'freeze':
             frozen = freeze.freeze_edition(db, text(data.get('layout'), 'layout'), data.get('edition'))
+            return freeze.edition_payload(frozen)
+        if route == 'process.freeze':
+            frozen = freeze.freeze_process_edition(db, text(data.get('layout'), 'layout'),
+                                                   data.get('edition'), data.get('operations'))
             return freeze.edition_payload(frozen)
         if route == 'edition':
             return freeze.edition_payload(freeze.read_frozen_edition(db, text(data.get('edition'), 'edition')))

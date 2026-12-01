@@ -13,11 +13,12 @@ from runtime import encode, invoke, local_url, make_server, running
 
 
 @contextmanager
-def pair(root, port):
+def pair(root, port, confirmation_scope="selected"):
     issuer = IssueService(root / "issue.sqlite", "", sample=True)
     with make_server(issuer.dispatch, port) as issue_server:
         issue_url = local_url(issue_server.server_port)
-        press = PressService(root / "press.sqlite", issue_url)
+        press = PressService(root / "press.sqlite", issue_url,
+                             confirmation_scope=confirmation_scope)
         with running(make_server(press.dispatch)) as press_url:
             issuer.press_url = press_url
 
@@ -53,6 +54,7 @@ def main():
     parser = argparse.ArgumentParser(description="Start both workshop HTTP desks")
     parser.add_argument("--host", choices=("127.0.0.1",), default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8701)
+    parser.add_argument("--confirmation-scope", choices=("selected", "prefix"), default="selected")
     parser.add_argument("--smoke", action="store_true")
     args = parser.parse_args()
     with TemporaryDirectory(prefix="yuzhi-api-") as directory:
@@ -63,7 +65,7 @@ def main():
         stopped = Event()
         signal.signal(signal.SIGTERM, lambda *_: stopped.set())
         try:
-            with pair(root, args.port):
+            with pair(root, args.port, args.confirmation_scope):
                 stopped.wait()
         except KeyboardInterrupt:
             return

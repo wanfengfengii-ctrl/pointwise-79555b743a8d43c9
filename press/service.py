@@ -5,7 +5,7 @@ from bench.mount import mount_sheet
 from handoff import history, release
 from handoff.completion import check_completion
 from issue.tickets import decode_ticket
-from press import adoption, receipts, sheets
+from press import adoption, confirmations, receipts, sheets
 from press.impressions import submit_impression
 from proof.freeze import decode_edition
 from runtime import (Problem, install_sample, install_schema, invoke, local_url, positive,
@@ -23,7 +23,7 @@ def initialize_press(path, sample_order=None):
         editions, physical, impressions = sheets.SCHEMA
         install_schema(db, (editions, intake.SCHEMA, *occupancy.SCHEMA, unmount.SCHEMA,
                             returns.SCHEMA, physical, impressions, receipts.SCHEMA,
-                            adoption.SCHEMA, release.SCHEMA, history.SCHEMA))
+                            confirmations.SCHEMA, adoption.SCHEMA, release.SCHEMA, history.SCHEMA))
         if sample_order is not None:
             def load(connection):
                 from day import SAMPLE_PAPER
@@ -33,9 +33,12 @@ def initialize_press(path, sample_order=None):
 
 
 class PressService:
-    def __init__(self, path, issue_url, *, sample=False):
+    def __init__(self, path, issue_url, *, sample=False, confirmation_scope='selected'):
+        if confirmation_scope not in confirmations.SCOPES:
+            raise ValueError(f'Unknown confirmation scope {confirmation_scope}')
         self.path = path
         self.issue_url = issue_url
+        self.confirmation_scope = confirmation_scope
         initialize_press(path, self._order if sample else None)
 
     def _order(self, paper):
@@ -52,7 +55,7 @@ class PressService:
             order = self._order(paper)
             with transaction(self.path, write=True) as db:
                 return asdict(_accept_arrival(db, paper, label, order))
-        with transaction(self.path, write=route in ('stage', 'release', 'pickup')) as db:
+        with transaction(self.path, write=route in ('stage', 'release', 'pickup', 'process.confirm')) as db:
             return self._local(db, route, data)
 
     def _press(self, data):
@@ -84,6 +87,14 @@ class PressService:
             if route == 'pickup':
                 return asdict(history.pickup_piece(db, piece_id))
             return [asdict(pickup) for pickup in history.list_pickups(db, piece_id)]
+        if route == 'process.confirm':
+            return confirmations.confirm_operation(db, text(data.get('paper'), 'paper'),
+                                                   positive(data.get('ticket_id'), 'ticket_id'),
+                                                   text(data.get('operation_id'), 'operation_id'),
+                                                   self.confirmation_scope)
+        if route == 'process.progress':
+            return confirmations.process_progress(db, text(data.get('paper'), 'paper'),
+                                                  self.confirmation_scope)
         if route not in ('impressions', 'receipt', 'adopt.status', 'stage', 'stage.status', 'release'):
             raise Problem('unknown_operation', f'Unknown press operation {route}', 404)
         paper = text(data.get('paper'), 'paper')
@@ -126,8 +137,9 @@ class PressService:
 
 
 def main():
-    args = service_arguments('Workshop press service', 8702, 8701)
-    service = PressService(args.db, local_url(args.peer_port), sample=args.sample)
+    args = service_arguments('Workshop press service', 8702, 8701, confirmation_scope=True)
+    service = PressService(args.db, local_url(args.peer_port), sample=args.sample,
+                           confirmation_scope=args.confirmation_scope)
     serve(service.dispatch, args.port)
 
 

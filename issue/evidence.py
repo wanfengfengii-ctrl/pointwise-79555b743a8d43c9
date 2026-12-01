@@ -33,9 +33,11 @@ def _receipt(row):
 def record_received_receipt(db, ticket, value):
     receipt = ReceivedReceipt(value['ticket_id'], value['paper'], value['position'], value['receipt_id'],
                               value['edition'], parse_step(value['step']), value['mount_id'])
-    received = (receipt.ticket_id, receipt.paper, receipt.position, receipt.edition, receipt.step)
-    issued = (ticket.ticket_id, ticket.paper, ticket.position, ticket.edition, ticket.step)
+    received = (receipt.ticket_id, receipt.paper, receipt.edition, receipt.step)
+    issued = (ticket.ticket_id, ticket.paper, ticket.edition, ticket.step)
     if received != issued:
+        raise Problem('receipt_conflict', 'The press receipt does not match the official ticket')
+    if ticket.position is not None and ticket.position != receipt.position:
         raise Problem('receipt_conflict', 'The press receipt does not match the official ticket')
     old = db.execute('SELECT * FROM received_receipts WHERE ticket_id = ? OR (paper = ? AND position = ?)',
                      (receipt.ticket_id, receipt.paper, receipt.position)).fetchone()

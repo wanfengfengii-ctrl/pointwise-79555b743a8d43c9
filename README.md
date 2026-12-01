@@ -42,6 +42,10 @@ python3 -B -m press.service --db press.sqlite --port 8702 --peer-port 8701 --sam
 
 `stage` 的 `arrive` 要求 `label` 与纸单纸号一致。`mount` 和 `unmount` 均要求 `mount_id`。`return` 仅用于首次上台前的来纸。服务间使用 `ticket.read`（`ticket_id`）、`amend.record`、`adopt` 和 `adopt.status`（后三个均为 `paper`、`request_id`）核对原记录。`adopt` 只办理发行端已有的正式改稿请求。
 
+## 工序纸
+
+发行台另收 `process.freeze` 冻结具名工序稿，压印台另收 `process.confirm` 与 `process.progress` 办理签认和进度查询，字段与口径见 PROCESS_ORDERS.md。工序纸仍沿 `issue`、`order`、`ticket`、`receive` 等原接口办理，其中工序票省略 `position`。压印台可用 `--confirmation-scope selected|prefix` 设定全场统一的签认口径，默认为 `selected`。
+
 ## 工坊口径
 
 - 备选印序逐一核验。空工作稿、空备选、未知版号或未登记落位无法冻结。版号与落位按整步精确比较。冻结后编辑工作稿不会改动固定稿或正式纸单。

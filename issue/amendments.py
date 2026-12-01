@@ -16,8 +16,9 @@ class AmendmentRequest:
 def submit_amendment(db, data):
     request = AmendmentRequest(*(text(data.get(key), key)
                                  for key in ('paper', 'original', 'candidate', 'request_id')))
-    read_frozen_edition(db, request.original)
-    read_frozen_edition(db, request.candidate)
+    editions = (read_frozen_edition(db, request.original), read_frozen_edition(db, request.candidate))
+    if any(edition.operations is not None for edition in editions):
+        raise Problem('process_amendment', 'Process editions do not take part in amendments', 400)
     if request.original == request.candidate:
         raise Problem('same_edition', 'An amendment requires a different fixed edition', 400)
     return register_request(db, request)

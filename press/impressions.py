@@ -1,7 +1,9 @@
 from bench.occupancy import require_active_mount
+from press.confirmations import confirmation_positions
 from press.progress import read_progress
 from press.receipts import find_receipt, store_receipt
 from press.sheets import ImpressionRecord
+from proof.process import find_attribution
 from runtime import Problem
 
 
@@ -19,8 +21,14 @@ def submit_impression(db, paper, ticket):
     if (ticket.edition, ticket.adoption_id) != (sheet.edition, sheet.adoption_id):
         raise Problem('stale_ticket', 'This ticket has lost eligibility for a first impression')
     position = len(progress.impressions) + 1
-    if ticket.position != position or ticket.step not in progress.match.next_steps:
-        raise Problem('out_of_order', 'The ticket cannot extend the actual prefix at the next position')
+    if progress.edition.operations is None:
+        if ticket.position != position or ticket.step not in progress.match.next_steps:
+            raise Problem('out_of_order', 'The ticket cannot extend the actual prefix at the next position')
+    else:
+        steps = tuple(impression.step for impression in progress.impressions) + (ticket.step,)
+        if find_attribution(progress.edition.operations, steps,
+                            confirmation_positions(db, paper)) is None:
+            raise Problem('out_of_order', 'The ticket cannot extend the actual attributions at the next position')
     record = ImpressionRecord(paper, position, ticket.step, sheet.edition, ticket.ticket_id, mount.mount_id)
     db.execute('INSERT INTO impressions VALUES (?, ?, ?, ?, ?, ?, ?)',
                (paper, position, record.step.plate, record.step.placement,
