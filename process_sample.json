@@ -1,0 +1,30 @@
+{
+  "layout": {
+    "layout": "process-lesson",
+    "placements": [
+      {"plate": "A", "placement": "top"},
+      {"plate": "B", "placement": "middle"},
+      {"plate": "C", "placement": "corner"},
+      {"plate": "D", "placement": "bottom"}
+    ],
+    "sequences": [[
+      {"plate": "A", "placement": "top"},
+      {"plate": "B", "placement": "middle"},
+      {"plate": "A", "placement": "top"},
+      {"plate": "C", "placement": "corner"},
+      {"plate": "D", "placement": "bottom"}
+    ]]
+  },
+  "process.freeze": {
+    "layout": "process-lesson",
+    "edition": "course-edition",
+    "operations": [
+      {"id": "U", "step": {"plate": "A", "placement": "top"}, "after": []},
+      {"id": "V", "step": {"plate": "A", "placement": "top"}, "after": []},
+      {"id": "B", "step": {"plate": "B", "placement": "middle"}, "after": ["U"]},
+      {"id": "C", "step": {"plate": "C", "placement": "corner"}, "after": ["V"]},
+      {"id": "D", "step": {"plate": "D", "placement": "bottom"}, "after": []}
+    ]
+  },
+  "papers": ["course-u", "course-v", "course-d"]
+}
